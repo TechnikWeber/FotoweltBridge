@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# FotoweltBridge – Rossmann Fotowelt Software unter Linux (Wine via Bottles/Flatpak)
+# https://github.com/TechnikWeber/FotoweltBridge
+#
+# Verwendung:
+#   ./fotoweltbridge [PFAD/ZUM/ROSSMANN_Fotosoftware_Setup_online_64.exe]
+#   ./fotoweltbridge --fix-only        # nur Fixes auf eine bestehende Installation anwenden
+#
+# Umgebungsvariablen:
+#   BOTTLE=Rossmann              # Name der Bottles-Umgebung
+set -euo pipefail
+
+BOTTLE="${BOTTLE:-Rossmann}"
+APP_ID="com.usebottles.bottles"
+PROGRAM_NAME="Rossmann Fotowelt"
+EXE_NAME="Rossmann Fotowelt Software.exe"
+DATA="$HOME/.var/app/$APP_ID/data/bottles"
+BOT="$DATA/bottles/$BOTTLE"
+
+FIX_ONLY=0
+INSTALLER=""
+case "${1:-}" in
+  --fix-only) FIX_ONLY=1 ;;
+  -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+  "") INSTALLER="$(ls "$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")"/ROSSMANN_Fotosoftware_Setup*.exe 2>/dev/null | head -1 || true)" ;;
+  *) INSTALLER="$1" ;;
+esac
+
+say()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+die()  { printf '\033[1;31mFehler: %s\033[0m\n' "$*" >&2; exit 1; }
+cli()  { flatpak run --command=bottles-cli "$APP_ID" "$@" 2>&1 | grep -v -e "Catalog .* loaded" -e "^\s*$" || true; }
+
+command -v flatpak >/dev/null || die "flatpak ist nicht installiert."
+
+# 1) Bottles installieren -----------------------------------------------------
+if ! flatpak info "$APP_ID" >/dev/null 2>&1; then
+  say "Installiere Bottles (Flatpak, Benutzerinstallation)"
+  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  flatpak install --user -y --noninteractive flathub "$APP_ID"
+fi
+
+# 2) Bottle anlegen -------------------------------------------------------------
+if [ ! -f "$BOT/bottle.yml" ]; then
+  [ "$FIX_ONLY" = 1 ] && die "Bottle '$BOTTLE' existiert nicht."
+  say "Lege Bottle '$BOTTLE' an (lädt beim ersten Mal Wine-Komponenten herunter)"
+  cli new --bottle-name "$BOTTLE" --environment application >/dev/null
+fi
+[ -f "$BOT/bottle.yml" ] || die "Bottle '$BOTTLE' konnte nicht angelegt werden."
+
+RUNNER="$(sed -n 's/^Runner: *//p' "$BOT/bottle.yml" | head -1)"
+WINE="$DATA/runners/$RUNNER/bin/wine"
+WINE_FONTS="$DATA/runners/$RUNNER/share/wine/fonts"
+
+wine_run() { # führt einen Befehl mit dem Bottle-Wine im Flatpak aus
+  flatpak run --command=sh --env=WINEPREFIX="$BOT" --env=WINEDEBUG=-all "$APP_ID" -c "$*" 2>&1 \
+    | grep -v -e lsteamclient -e "server-side synchronization" || true
+}
+
+find_exe() { find "$BOT/drive_c" -name "$EXE_NAME" -not -path "*/users/*" 2>/dev/null | head -1; }
+
+# 3) Installer ausführen --------------------------------------------------------
+if [ "$FIX_ONLY" = 0 ] && [ -z "$(find_exe)" ]; then
+  [ -n "$INSTALLER" ] && [ -f "$INSTALLER" ] || die "Installer nicht gefunden. Aufruf: $0 /pfad/zu/ROSSMANN_Fotosoftware_Setup_online_64.exe"
+  INSTALLER="$(readlink -f "$INSTALLER")"
+  flatpak override --user --filesystem="$(dirname "$INSTALLER")":ro "$APP_ID"
+  say "Starte den Rossmann-Installer"
+  cat <<'EOF'
+   WICHTIG: Als Installationsordner einen kurzen Pfad ohne Leerzeichen eintragen:
+       C:\Rossmann
+   (Der vorgeschlagene Pfad wird unter Wine abgelehnt.)
+   Eine Fehlermeldung zu "installfont.bat" mit "Ignorieren" überspringen –
+   die Schriften werden von diesem Skript nachinstalliert.
+EOF
+  cli run -b "$BOTTLE" -e "$INSTALLER" >/dev/null
+fi
+
+EXE="$(find_exe)"
+[ -n "$EXE" ] || die "'$EXE_NAME' wurde in der Bottle nicht gefunden – Installation abgebrochen?"
+APPDIR="$(dirname "$EXE")"
+WINPATH="C:\\$(realpath --relative-to="$BOT/drive_c" "$EXE" | sed 's|/|\\|g')"
+say "Gefunden: $WINPATH"
+
+# 4) Schriften ------------------------------------------------------------------
+say "Installiere Schriften"
+SYSFONTS="$BOT/drive_c/windows/Fonts"
+USERFONTS="$BOT/drive_c/users/$USER/AppData/Local/Microsoft/Windows/Fonts"
+mkdir -p "$SYSFONTS" "$USERFONTS"
+# 4a) Schriften der App, an denen installfont.bat unter Wine scheitert
+if [ -d "$APPDIR/fonts" ]; then
+  find "$APPDIR/fonts" -maxdepth 1 -type f \( -iname '*.ttf' -o -iname '*.otf' \) -exec cp -n {} "$USERFONTS/" \; -exec cp -n {} "$SYSFONTS/" \;
+fi
+# 4b) DER eigentliche Absturz-Fix: QtWebEngine (Chromium) stürzt in Qt5WebEngineCore.dll ab,
+#     wenn es keine Standardschrift ("Tahoma, sans") findet. Wine bringt Tahoma mit,
+#     legt sie aber nicht in C:\windows\Fonts ab.
+for f in tahoma.ttf tahomabd.ttf; do
+  [ -f "$WINE_FONTS/$f" ] && cp -n "$WINE_FONTS/$f" "$SYSFONTS/"
+done
+for d in /usr/share/fonts/liberation-sans-fonts /usr/share/fonts/truetype/liberation /usr/share/fonts/liberation /usr/share/fonts/TTF; do
+  ls "$d"/LiberationSans-*.ttf >/dev/null 2>&1 && cp -n "$d"/LiberationSans-*.ttf "$SYSFONTS/" && break
+done
+[ -f "$SYSFONTS/tahoma.ttf" ] || echo "   Warnung: tahoma.ttf nicht gefunden – Absturz-Fix evtl. unvollständig."
+
+REG="$BOT/drive_c/rfw-fonts.reg"
+cat > "$REG" <<'EOF'
+REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Fonts]
+"Tahoma (TrueType)"="tahoma.ttf"
+"Tahoma Bold (TrueType)"="tahomabd.ttf"
+"Liberation Sans (TrueType)"="LiberationSans-Regular.ttf"
+"Liberation Sans Bold (TrueType)"="LiberationSans-Bold.ttf"
+"Liberation Sans Italic (TrueType)"="LiberationSans-Italic.ttf"
+"Liberation Sans Bold Italic (TrueType)"="LiberationSans-BoldItalic.ttf"
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes]
+"Segoe UI"="Tahoma"
+"MS Shell Dlg"="Tahoma"
+"MS Shell Dlg 2"="Tahoma"
+"sans"="Liberation Sans"
+"Helvetica"="Liberation Sans"
+EOF
+wine_run "'$WINE' regedit /S 'C:\\rfw-fonts.reg'; '$(dirname "$WINE")/wineserver' -w" >/dev/null
+rm -f "$REG"
+
+# 5) Umgebungsvariablen für QtWebEngine ----------------------------------------
+say "Setze QtWebEngine-Einstellungen"
+cli edit -b "$BOTTLE" --env-var "QTWEBENGINE_DISABLE_SANDBOX=1" >/dev/null
+cli edit -b "$BOTTLE" --env-var "QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox --disable-gpu --disable-gpu-compositing --single-process" >/dev/null
+cli edit -b "$BOTTLE" --env-var "QT_OPENGL=software" >/dev/null
+
+# 6) Programm in Bottles eintragen ---------------------------------------------
+if ! cli programs -b "$BOTTLE" | grep -q -- "- $PROGRAM_NAME\$"; then
+  say "Trage Programm in Bottles ein"
+  cli add -b "$BOTTLE" -n "$PROGRAM_NAME" -p "$WINPATH" >/dev/null
+fi
+
+# 7) Absturz-Merker entfernen (sonst fragt die App "Fortfahren/Zurücksetzen") ---
+rm -f "$BOT/drive_c/users/$USER/AppData/Local/Rossmann Fotowelt Software/config/startupfile"
+
+# 8) Desktop-Verknüpfung --------------------------------------------------------
+say "Lege Startmenü-Eintrag und Desktop-Verknüpfung an"
+ICON_DIR="$HOME/.local/share/icons"; APPS="$HOME/.local/share/applications"
+mkdir -p "$ICON_DIR" "$APPS"
+ICON="application-x-ms-dos-executable"
+if [ -f "$APPDIR/winicon.ico" ] && command -v magick >/dev/null; then
+  idx="$(magick identify -format '%[scene] %w\n' "$APPDIR/winicon.ico" | sort -k2 -n | tail -1 | cut -d' ' -f1)"
+  magick "$APPDIR/winicon.ico[$idx]" "$ICON_DIR/rossmann-fotowelt.png" && ICON="$ICON_DIR/rossmann-fotowelt.png"
+fi
+DESKTOP_FILE="$APPS/rossmann-fotowelt.desktop"
+cat > "$DESKTOP_FILE" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Rossmann Fotowelt
+Comment=Rossmann Fotowelt Software (Wine/Bottles)
+Exec=flatpak run --command=bottles-cli $APP_ID run -b $BOTTLE -p "$PROGRAM_NAME"
+Icon=$ICON
+Terminal=false
+Categories=Graphics;Photography;
+StartupNotify=true
+EOF
+chmod +x "$DESKTOP_FILE"
+DESK="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
+if [ -d "$DESK" ]; then
+  cp "$DESKTOP_FILE" "$DESK/" && chmod +x "$DESK/rossmann-fotowelt.desktop"
+  gio set "$DESK/rossmann-fotowelt.desktop" metadata::trusted true 2>/dev/null || true
+fi
+
+say "Fertig. Starten über die Verknüpfung 'Rossmann Fotowelt' oder:"
+echo "   flatpak run --command=bottles-cli $APP_ID run -b $BOTTLE -p \"$PROGRAM_NAME\""

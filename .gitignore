@@ -1,0 +1,6 @@
+*.exe
+*.ico
+*.zip
+*.log
+*.png
+!docs/*.png
