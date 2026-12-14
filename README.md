@@ -2,15 +2,18 @@
 
 <p>
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-yellow">
+  <a href="https://github.com/TechnikWeber/FotoweltBridge/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/TechnikWeber/FotoweltBridge?include_prereleases&label=download&color=2ea44f"></a>
+  <a href="https://github.com/TechnikWeber/FotoweltBridge/actions/workflows/ci.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/TechnikWeber/FotoweltBridge/ci.yml?branch=main&label=build"></a>
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Linux-blue">
   <img alt="Messages: Deutsch" src="https://img.shields.io/badge/messages-Deutsch-informational">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
 
 <p>
+  <a href="https://github.com/TechnikWeber/FotoweltBridge/releases/latest/download/fotoweltbridge"><b>Download</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#troubleshooting"><b>Troubleshooting</b></a> &nbsp;·&nbsp;
-  <a href="#deutsch"><b>Deutsch</b></a> &nbsp;·&nbsp;
+  <a href="https://technikweber.github.io/2026/rossmann-fotowelt-unter-linux/"><b>Blog post (German)</b></a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md"><b>Changelog</b></a>
 </p>
 
@@ -62,15 +65,16 @@ FotoweltBridge copies Wine's `tahoma.ttf`/`tahomabd.ttf` and Liberation Sans int
 
 ## Install
 
-1. Download `ROSSMANN_Fotosoftware_Setup_online_64.exe` from Rossmann into your
-   Downloads folder.
+1. Download the Windows version of the Fotowelt Software from
+   [rossmann-fotowelt.de](https://www.rossmann-fotowelt.de) into your Downloads folder
+   (`ROSSMANN_Fotosoftware_Setup_online_64.exe`).
 2. Run FotoweltBridge:
    ```bash
-   git clone https://github.com/TechnikWeber/FotoweltBridge.git
-   cd FotoweltBridge
-   ./fotoweltbridge             # finds the installer in ~/Downloads
-   # or: ./fotoweltbridge /path/to/ROSSMANN_Fotosoftware_Setup_online_64.exe
+   curl -fsSL https://github.com/TechnikWeber/FotoweltBridge/releases/latest/download/fotoweltbridge -o /tmp/fotoweltbridge && bash /tmp/fotoweltbridge
    ```
+   It finds the installer in `~/Downloads`. You can also pass its path:
+   `bash /tmp/fotoweltbridge /path/to/ROSSMANN_Fotosoftware_Setup_online_64.exe`.
+   Or clone the repository and run `./fotoweltbridge`.
 3. In the installer, set the target folder to **`C:\Rossmann`**.
 4. If an error about `installfont.bat` appears, click **Ignorieren** (Ignore). The script
    installs the fonts afterwards.
@@ -79,7 +83,7 @@ FotoweltBridge copies Wine's `tahoma.ttf`/`tahomabd.ttf` and Liberation Sans int
 Already installed in a Bottles bottle? Apply only the fixes:
 
 ```bash
-./fotoweltbridge --fix-only      # bottle name via BOTTLE=... (default: Rossmann)
+bash /tmp/fotoweltbridge --fix-only      # bottle name via BOTTLE=... (default: Rossmann)
 ```
 
 The script is safe to run again. It doesn't add anything twice.
@@ -118,6 +122,7 @@ rm -f "$(xdg-user-dir DESKTOP)/rossmann-fotowelt.desktop"
 
 ## Deutsch
 
+Ausführlich im [Blogbeitrag](https://technikweber.github.io/2026/rossmann-fotowelt-unter-linux/).
 FotoweltBridge bringt die **ROSSMANN Fotowelt Software** unter Linux zum Laufen.
 Installer herunterladen, `./fotoweltbridge` ausführen, im Installer **`C:\Rossmann`** als
 Zielordner eintragen, fertig. Danach liegt eine Verknüpfung „Rossmann Fotowelt“ auf dem
