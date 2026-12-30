@@ -3,6 +3,8 @@
 <p>
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-yellow">
   <a href="https://github.com/TechnikWeber/FotoweltBridge/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/TechnikWeber/FotoweltBridge?include_prereleases&label=download&color=2ea44f"></a>
+  <a href="https://github.com/TechnikWeber/FotoweltBridge/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/TechnikWeber/FotoweltBridge/total?color=blue"></a>
+  <a href="https://github.com/TechnikWeber/FotoweltBridge/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/TechnikWeber/FotoweltBridge?style=flat&color=yellow"></a>
   <a href="https://github.com/TechnikWeber/FotoweltBridge/actions/workflows/ci.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/TechnikWeber/FotoweltBridge/ci.yml?branch=main&label=build"></a>
   <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Linux-blue">
   <img alt="Messages: Deutsch" src="https://img.shields.io/badge/messages-Deutsch-informational">
